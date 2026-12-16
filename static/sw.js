@@ -1,4 +1,4 @@
-const CACHE="fw-inventory-v3";
+const CACHE="fw-inventory-v4";
 const ASSETS=["/","/static/style.css","/static/app.js","/static/manifest.json","/static/icon.svg"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key))))));

@@ -1,0 +1,37 @@
+# FW Inventory
+
+Mobile Inventarverwaltung für Feuerwehren. Artikel werden per Barcode identifiziert und mit **Eingebucht** oder **Ausgebucht** geführt.
+
+## Funktionen
+- Barcode-Scan über Smartphone-Kamera (iOS und Android, Browser)
+- Erkennung u. a. von EAN-8/13, Code 128 und QR (html5-qrcode)
+- Manuelle Barcode-Eingabe, Artikel anlegen und suchen
+- Ein- und Ausbuchungen mit Zeitstempel und optionaler Notiz
+- Bewegungs-Historie pro Artikel
+- SQLite-Datenbank mit persistentem Docker-Volume
+- Optionaler Passwortschutz
+
+## Docker Compose
+    mkdir -p data
+    cp .env.example .env
+    # .env bearbeiten: APP_PASSWORD und SECRET_KEY setzen
+    docker compose up -d --build
+
+Anschließend unter http://SERVER-IP:8088 erreichbar. Die Datenbank liegt unter ./data/inventory.db.
+
+## Umgebungsvariablen
+- APP_PASSWORD: gemeinsames Zugangspasswort. Für produktiven Betrieb unbedingt setzen.
+- SECRET_KEY: zufälliger, geheimer Flask-Session-Schlüssel. Unbedingt ändern.
+- DATABASE_PATH: Datenbankpfad; Standard im Container /app/data/inventory.db.
+- COOKIE_SECURE: auf 1 setzen, wenn ausschließlich HTTPS verwendet wird.
+
+Schlüssel erzeugen: openssl rand -hex 32
+
+## Kamera / HTTPS
+Browser erlauben Kamerazugriff nur in einem sicheren Kontext (HTTPS; localhost ist eine Ausnahme). Für die Nutzung per iPhone oder Android daher über einen HTTPS-Reverse-Proxy bereitstellen. Die Scanner-Bibliothek wird aktuell von unpkg.com geladen; für vollständig offlinefähigen Betrieb kann sie lokal eingebunden werden.
+
+## Hinweise
+- Ohne APP_PASSWORD ist die Anwendung im vertrauenswürdigen internen Netz ohne Anmeldung erreichbar.
+- Das Passwort ist ein gemeinsames App-Passwort, keine individuelle Benutzerverwaltung.
+- Vor Updates die Datei data/inventory.db sichern.
+- Kein revisionssicheres Lager- oder Geräteprüfsystem.

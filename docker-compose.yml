@@ -11,4 +11,7 @@ services:
       DATABASE_PATH: /app/data/inventory.db
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
     volumes:
-      - ./data:/app/data
+      - fw_inventory_data:/app/data
+
+volumes:
+  fw_inventory_data:

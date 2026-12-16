@@ -98,6 +98,9 @@ def init_db():
             c.execute("DROP TABLE movements")
             c.execute("ALTER TABLE movements_new RENAME TO movements")
         c.execute("CREATE INDEX IF NOT EXISTS idx_movements_item ON movements(item_id,created_at DESC)")
+        c.execute("""CREATE TABLE IF NOT EXISTS login_attempts(
+            scope TEXT NOT NULL, client_ip TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+            window_start INTEGER NOT NULL, PRIMARY KEY(scope,client_ip))""")
         c.commit()
     finally:
         c.close()
@@ -123,6 +126,25 @@ def geraetewart_required(fn):
         return fn(*a,**kw)
     return wrapped
 
+def login_limited(scope):
+    row=db().execute("SELECT attempts,window_start FROM login_attempts WHERE scope=? AND client_ip=?",(scope,request.remote_addr or "unknown")).fetchone()
+    if not row: return False
+    return row["attempts"]>=5 and int(datetime.now(timezone.utc).timestamp())-row["window_start"]<900
+
+def record_login_failure(scope):
+    ip=request.remote_addr or "unknown"
+    stamp=int(datetime.now(timezone.utc).timestamp())
+    row=db().execute("SELECT attempts,window_start FROM login_attempts WHERE scope=? AND client_ip=?",(scope,ip)).fetchone()
+    if not row or stamp-row["window_start"]>=900:
+        db().execute("INSERT OR REPLACE INTO login_attempts(scope,client_ip,attempts,window_start) VALUES(?,?,1,?)",(scope,ip,stamp))
+    else:
+        db().execute("UPDATE login_attempts SET attempts=attempts+1 WHERE scope=? AND client_ip=?",(scope,ip))
+    db().commit()
+
+def clear_login_failures(scope):
+    db().execute("DELETE FROM login_attempts WHERE scope=? AND client_ip=?",(scope,request.remote_addr or "unknown"))
+    db().commit()
+
 @app.get("/login")
 def login():
     if not APP_PASSWORD: return redirect(url_for("index"))
@@ -130,11 +152,15 @@ def login():
 
 @app.post("/login")
 def do_login():
+    if login_limited("app"):
+        return "Zu viele fehlgeschlagene Anmeldeversuche. Bitte 15 Minuten warten.",429
     if APP_PASSWORD and hmac.compare_digest(request.form.get("password",""),APP_PASSWORD):
+        clear_login_failures("app")
         session.clear()
         session.permanent=True
         session["authenticated"]=True
         return redirect(url_for("index"))
+    record_login_failure("app")
     flash("Passwort ist nicht korrekt.")
     return redirect(url_for("login"))
 
@@ -145,12 +171,16 @@ def geraetewart_login():
 
 @app.post("/geraetewart/login")
 def do_geraetewart_login():
+    if login_limited("geraetewart"):
+        return "Zu viele fehlgeschlagene Anmeldeversuche. Bitte 15 Minuten warten.",429
     if GERAETE_WART_PASSWORD and hmac.compare_digest(request.form.get("password",""),GERAETE_WART_PASSWORD):
+        clear_login_failures("geraetewart")
         session.clear()
         session.permanent=True
         session["authenticated"]=True
         session["geraetewart"]=True
         return redirect(url_for("geraetewart"))
+    record_login_failure("geraetewart")
     flash("Gerätewart-Passwort ist nicht korrekt oder nicht konfiguriert.")
     return redirect(url_for("geraetewart_login"))
 
@@ -215,7 +245,7 @@ def item_history(item_id):
 @app.get("/api/barcode/<path:barcode>")
 @login_required
 def find_barcode(barcode):
-    x=db().execute("SELECT * FROM items WHERE barcode=?",(barcode.strip(),)).fetchone()
+    x=db().execute("SELECT * FROM items WHERE barcode=?",(normalize_barcode(barcode),)).fetchone()
     return (jsonify(dict(x)),200) if x else (jsonify(found=False,barcode=barcode.strip(),error="Barcode ist noch nicht im Inventar erfasst."),404)
 
 @app.post("/api/items")
@@ -282,6 +312,15 @@ def release_item(item_id):
     db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,'verfuegbar','',?,?)",(item_id,"Vom Gerätewart freigegeben",stamp))
     db().commit()
     return jsonify(success=True)
+
+@app.get("/api/manager-stats")
+@geraetewart_required
+def manager_stats():
+    counts={"verfuegbar":0,"eingebucht":0,"werkstatt":0}
+    for r in db().execute("SELECT status,COUNT(*) n FROM items GROUP BY status"):
+        counts[r["status"]]=r["n"]
+    counts["gesamt"]=sum(counts.values())
+    return jsonify(counts)
 
 @app.get("/api/stats")
 @login_required

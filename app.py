@@ -161,7 +161,7 @@ def list_items():
     if status in ("verfuegbar","eingebucht","werkstatt"):
         sql+=" AND i.status=?"
         p.append(status)
-    sql+=" ORDER BY i.barcode COLLATE NOCASE"
+    sql+=" ORDER BY i.id ASC"
     return jsonify([dict(x) for x in db().execute(sql,p).fetchall()])
 
 @app.get("/api/items/<int:item_id>")

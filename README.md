@@ -7,6 +7,8 @@ Mobile Inventarverwaltung für Feuerwehren. Artikel werden per Barcode identifiz
 - Erkennung u. a. von EAN-8/13, Code 128 und QR (html5-qrcode)
 - Manuelle Barcode-Eingabe, Artikel anlegen und suchen
 - Ein- und Ausbuchungen mit Zeitstempel und optionaler Notiz
+- Standortauswahl beim Einbuchen: HLF-T, HLF-B, TLF16/25, DLK, GWA oder Lager
+- Aktueller bzw. letzter bekannter Standort in Inventarliste und Bewegungshistorie
 - Bewegungs-Historie pro Artikel
 - SQLite-Datenbank mit persistentem Docker-Volume
 - Optionaler Passwortschutz

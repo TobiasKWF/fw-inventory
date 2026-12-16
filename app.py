@@ -17,6 +17,22 @@ app.secret_key=SECRET_KEY
 app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE","0")=="1",PERMANENT_SESSION_LIFETIME=__import__("datetime").timedelta(hours=8))
 os.makedirs(DB_DIR,exist_ok=True)
 
+@app.context_processor
+def inject_csrf_token():
+    if "_csrf_token" not in session:
+        session["_csrf_token"]=secrets.token_urlsafe(32)
+    return {"csrf_token":session["_csrf_token"]}
+
+@app.before_request
+def protect_post_requests():
+    if request.method=="POST":
+        expected=session.get("_csrf_token","")
+        supplied=request.form.get("csrf_token","") or request.headers.get("X-CSRF-Token","")
+        if not expected or not supplied or not hmac.compare_digest(expected,supplied):
+            if request.path.startswith("/api/"):
+                return jsonify(error="Ungültige oder fehlende Sicherheitskennung. Bitte Seite neu laden."),400
+            return "Ungültige oder fehlende Sicherheitskennung.",400
+
 def normalize_barcode(value):
     return re.sub(r"\s+", " ", str(value or "").strip()).upper()
 

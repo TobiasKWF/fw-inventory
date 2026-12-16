@@ -1,11 +1,12 @@
 # FW Inventory
 
-Mobile Inventarverwaltung für Feuerwehren. Artikel werden per Barcode identifiziert und mit **Eingebucht** oder **Ausgebucht** geführt.
+Mobile Inventarverwaltung für Feuerwehren. Jede Inventarposition wird ausschließlich über ihre Barcode-Kennung identifiziert (z. B. `WFAB031` oder `CFK 021`) und mit **Eingebucht** oder **Ausgebucht** geführt. Ein separater Artikelname wird nicht erfasst.
 
 ## Funktionen
 - Barcode-Scan über Smartphone-Kamera (iOS und Android, Browser)
 - Erkennung u. a. von EAN-8/13, Code 128 und QR (html5-qrcode)
-- Manuelle Barcode-Eingabe, Artikel anlegen und suchen
+- Unbekannte Kennungen werden beim ersten Scan mit Standortauswahl aufgenommen
+- Manuelle Eingabe von Barcode-Kennungen und Suche
 - Ein- und Ausbuchungen mit Zeitstempel und optionaler Notiz
 - Standortauswahl beim Einbuchen: HLF-T, HLF-B, TLF16/25, DLK, GWA oder Lager
 - Aktueller bzw. letzter bekannter Standort in Inventarliste und Bewegungshistorie

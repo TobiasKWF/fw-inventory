@@ -1,0 +1,1 @@
+{"name":"FW Inventory","short_name":"FW Inventory","description":"Mobile Inventarverwaltung für Feuerwehren","start_url":"/","display":"standalone","background_color":"#f3f5f7","theme_color":"#172b3a","icons":[{"src":"/static/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}

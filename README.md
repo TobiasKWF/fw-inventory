@@ -29,7 +29,7 @@ Die Anwendung verwendet das Docker-Bridge-Netzwerk und ist über Port **7095** e
    ```env
    GERAETE_WART_PASSWORD=HIER_EIN_LANGES_EIGENES_PASSWORT_SETZEN
    SECRET_KEY=HIER_EINEN_ZUFAELLIGEN_64_STELLIGEN_HEX_SCHLUESSEL_EINTRAGEN
-   COOKIE_SECURE=1
+   COOKIE_SECURE=0
    ```
    Optional schützt `APP_PASSWORD` zusätzlich die normale Gerätebuchungsseite mit einem gemeinsamen Passwort.
 3. Container aktualisieren:
@@ -49,7 +49,7 @@ Die Datenbank liegt persistent im Host-Verzeichnis `/mnt/cache/appdata/fw-invent
 - `DATABASE_PATH`: Datenbankpfad; Standard im Container `/app/data/inventory.db`.
 - `COOKIE_SECURE`: auf `1` setzen, wenn ausschließlich HTTPS verwendet wird.
 
-Schlüssel erzeugen: `openssl rand -hex 32` (den vollständigen Ausgabewert in `SECRET_KEY` eintragen). Ohne gültigen Schlüssel mit mindestens 32 Zeichen startet die Anwendung absichtlich nicht. Der Container läuft mit UID/GID `99:100`, passend zum üblichen Unraid-Benutzer `nobody:users`; das Datenverzeichnis muss für diese UID/GID beschreibbar sein. Bei Zugriff ausschließlich über HTTPS `COOKIE_SECURE=1` setzen, bei reinem HTTP im internen Netz `0` belassen.
+Schlüssel erzeugen: `openssl rand -hex 32` (den vollständigen Ausgabewert in `SECRET_KEY` eintragen). Ohne gültigen Schlüssel mit mindestens 32 Zeichen startet die Anwendung absichtlich nicht. Der Container läuft mit UID/GID `99:100`, passend zum üblichen Unraid-Benutzer `nobody:users`. Falls das Datenverzeichnis noch nicht beschreibbar ist, einmalig auf Unraid ausführen: `mkdir -p /mnt/cache/appdata/fw-inventorydata && chown -R nobody:users /mnt/cache/appdata/fw-inventorydata`. Bei Zugriff ausschließlich über HTTPS `COOKIE_SECURE=1` setzen; bei direktem HTTP-Zugriff im internen Netz muss der Wert `0` bleiben.
 
 ## Kamera / HTTPS
 Browser erlauben Kamerazugriff nur in einem sicheren Kontext (HTTPS; localhost ist eine Ausnahme). Für die Nutzung per iPhone oder Android daher über einen HTTPS-Reverse-Proxy bereitstellen. Die Scanner-Bibliothek wird aktuell von unpkg.com geladen; für vollständig offlinefähigen Betrieb kann sie lokal eingebunden werden.

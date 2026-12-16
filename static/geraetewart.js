@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);let timer,managerScanner=null,managerScannerRunning=false;
-async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts});const d=await r.json().catch(()=>({}));if(r.status===401||r.status===403){location.href="/geraetewart/login";throw Error(d.error||"Anmeldung erforderlich.");}if(!r.ok)throw Error(d.error||"Fehler");return d;}
+async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json","X-CSRF-Token":document.querySelector('meta[name="csrf-token"]')?.content||""},...opts});const d=await r.json().catch(()=>({}));if(r.status===401||r.status===403){location.href="/geraetewart/login";throw Error(d.error||"Anmeldung erforderlich.");}if(!r.ok)throw Error(d.error||"Fehler");return d;}
 function notify(s,bad=false){const e=$("toast");e.textContent=s;e.className="toast show"+(bad?" error-toast":"");clearTimeout(timer);timer=setTimeout(()=>e.className="toast",3500);}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 let refreshSequence=0,searchTimer;

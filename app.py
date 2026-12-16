@@ -76,13 +76,13 @@ LOCATIONS=("HLF-T","HLF-B","TLF16/25","DLK","GWA","Lager")
 @app.post("/api/items")
 @login_required
 def create_item():
-    d=request.get_json(silent=True) or {}; barcode=str(d.get("barcode","")).strip(); name=str(d.get("name","")).strip(); desc=str(d.get("description","")).strip(); location=str(d.get("location","")).strip()
-    if not barcode or not name: return jsonify(error="Barcode und Artikelname sind erforderlich."),400
+    d=request.get_json(silent=True) or {}; barcode=str(d.get("barcode","")).strip(); location=str(d.get("location","")).strip()
+    if not barcode: return jsonify(error="Barcode ist erforderlich."),400
     if location not in LOCATIONS: return jsonify(error="Bitte einen gültigen Standort auswählen."),400
     try:
         stamp=now()
-        cur=db().execute("INSERT INTO items(barcode,name,description,status,location,updated_at) VALUES(?,?,?,'eingebucht',?,?)",(barcode,name,desc,location,stamp))
-        db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,'eingebucht',?,'Artikel angelegt',?)",(cur.lastrowid,location,stamp)); db().commit()
+        cur=db().execute("INSERT INTO items(barcode,name,description,status,location,updated_at) VALUES(?,?,?,'eingebucht',?,?)",(barcode,barcode,"",location,stamp))
+        db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,'eingebucht',?,'Erstmalig eingebucht',?)",(cur.lastrowid,location,stamp)); db().commit()
         return jsonify(id=cur.lastrowid),201
     except sqlite3.IntegrityError:
         db().rollback(); return jsonify(error="Dieser Barcode ist bereits vorhanden."),409

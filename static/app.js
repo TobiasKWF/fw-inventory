@@ -18,7 +18,7 @@ if(status==="eingebucht")$("movement-button").onclick=()=>saveMovement(id,"werks
 if(status==="verfuegbar")$("movement-button").onclick=()=>{const loc=$("booking-location").value;if(!loc){notify("Bitte einen Standort auswählen.",true);return;}saveMovement(id,"eingebucht",loc);};
 $("detail-panel").scrollIntoView({behavior:"smooth",block:"nearest"});
 }catch(e){notify(e.message,true);}}
-async function saveMovement(id,action,location){try{await api("/api/items/"+id+"/movement",{method:"POST",body:JSON.stringify({action,location,note:$("movement-note")?.value||""})});notify(action==="eingebucht"?"Gerät auf "+location+" eingebucht.":"Gerät ausgebucht und auf Werkstatt gesetzt.");await refresh();await showItem(id);}catch(e){notify(e.message,true);}}
+async function saveMovement(id,action,location){try{await api("/api/items/"+id+"/movement",{method:"POST",body:JSON.stringify({action,location,note:$("movement-note")?.value||""})});notify(action==="eingebucht"?"Gerät auf "+location+" eingebucht.":"Gerät ausgebucht und auf Werkstatt gesetzt.");await showItem(id);}catch(e){notify(e.message,true);}}
 $("scan-open").onclick=openScanner;$("scan-close").onclick=async()=>{await stopScanner();$("scanner-panel").classList.add("hidden");};
 $("manual-open").onclick=()=>{closePanels();$("manual-panel").classList.remove("hidden");$("barcode").focus();};$("manual-close").onclick=()=>$("manual-panel").classList.add("hidden");
 $("lookup-form").onsubmit=async e=>{e.preventDefault();await handleBarcode($("barcode").value);};

@@ -11,3 +11,5 @@ async function showItem(id){try{const x=await api("/api/items/"+id),inside=x.sta
 $("scan-open").onclick=openScanner;$("scan-close").onclick=async()=>{await stopScanner();$("scanner-panel").classList.add("hidden");};$("manual-open").onclick=()=>{closePanels();$("item-form").reset();$("item-form-panel").classList.remove("hidden");$("barcode").focus();};$("form-close").onclick=()=>$("item-form-panel").classList.add("hidden");
 $("item-form").onsubmit=async e=>{e.preventDefault();try{const x=await api("/api/items",{method:"POST",body:JSON.stringify({barcode:$("barcode").value,name:$("item-name").value,description:$("item-description").value})});notify("Artikel angelegt und eingebucht.");closePanels();await refresh();await showItem(x.id);}catch(err){notify(err.message,true);}};
 $("search").oninput=refresh;$("status-filter").onchange=refresh;window.addEventListener("beforeunload",()=>{if(running)scanner.stop();});refresh();
+
+if ('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('/static/sw.js').catch(()=>{}));

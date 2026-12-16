@@ -3,8 +3,9 @@ services:
     build: .
     container_name: fw-inventory
     restart: unless-stopped
+    network_mode: bridge
     ports:
-      - "8088:8080"
+      - "7095:8080"
     environment:
       APP_PASSWORD: ${APP_PASSWORD:-}
       SECRET_KEY: ${SECRET_KEY:-please-change-this-secret}

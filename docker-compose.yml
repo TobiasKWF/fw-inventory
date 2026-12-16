@@ -1,0 +1,14 @@
+services:
+  fw-inventory:
+    build: .
+    container_name: fw-inventory
+    restart: unless-stopped
+    ports:
+      - "8088:8080"
+    environment:
+      APP_PASSWORD: \${APP_PASSWORD:-}
+      SECRET_KEY: \${SECRET_KEY:-please-change-this-secret}
+      DATABASE_PATH: /app/data/inventory.db
+      COOKIE_SECURE: \${COOKIE_SECURE:-0}
+    volumes:
+      - ./data:/app/data

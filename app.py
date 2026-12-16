@@ -29,50 +29,54 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 def init_db():
-    # Disable FK checks during the one-time table rebuild needed for old status constraints.
-    with sqlite3.connect(DB_PATH) as c:
+    c=sqlite3.connect(DB_PATH)
+    try:
         c.execute("PRAGMA foreign_keys=OFF")
         c.execute("""CREATE TABLE IF NOT EXISTS items(
             id INTEGER PRIMARY KEY AUTOINCREMENT, barcode TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT 'verfuegbar' CHECK(status IN ('verfuegbar','eingebucht','werkstatt')),
             location TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)""")
+        cols={r[1] for r in c.execute("PRAGMA table_info(items)")}
+        if "location" not in cols:
+            c.execute("ALTER TABLE items ADD COLUMN location TEXT NOT NULL DEFAULT ''")
         item_sql=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='items'").fetchone()[0] or ""
         if "'verfuegbar'" not in item_sql or "'werkstatt'" not in item_sql:
-            cols={r[1] for r in c.execute("PRAGMA table_info(items)")}
-            location_expr="location" if "location" in cols else "''"
             c.execute("""CREATE TABLE items_new(
                 id INTEGER PRIMARY KEY AUTOINCREMENT, barcode TEXT NOT NULL UNIQUE,
                 name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'verfuegbar' CHECK(status IN ('verfuegbar','eingebucht','werkstatt')),
                 location TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)""")
-            c.execute(f"""INSERT INTO items_new(id,barcode,name,description,status,location,updated_at)
+            c.execute("""INSERT INTO items_new(id,barcode,name,description,status,location,updated_at)
                 SELECT id,barcode,name,description,
                 CASE status WHEN 'ausgebucht' THEN 'werkstatt' WHEN 'eingebucht' THEN 'eingebucht'
                 WHEN 'werkstatt' THEN 'werkstatt' ELSE 'verfuegbar' END,
-                {location_expr},updated_at FROM items""")
+                location,updated_at FROM items""")
             c.execute("DROP TABLE items")
             c.execute("ALTER TABLE items_new RENAME TO items")
         c.execute("""CREATE TABLE IF NOT EXISTS movements(
             id INTEGER PRIMARY KEY AUTOINCREMENT,item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
             action TEXT NOT NULL CHECK(action IN ('verfuegbar','eingebucht','werkstatt')),
             location TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL)""")
+        mcols={r[1] for r in c.execute("PRAGMA table_info(movements)")}
+        if "location" not in mcols:
+            c.execute("ALTER TABLE movements ADD COLUMN location TEXT NOT NULL DEFAULT ''")
         movement_sql=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='movements'").fetchone()[0] or ""
         if "'verfuegbar'" not in movement_sql or "'werkstatt'" not in movement_sql:
-            cols={r[1] for r in c.execute("PRAGMA table_info(movements)")}
-            location_expr="location" if "location" in cols else "''"
             c.execute("""CREATE TABLE movements_new(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
                 action TEXT NOT NULL CHECK(action IN ('verfuegbar','eingebucht','werkstatt')),
                 location TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL)""")
-            c.execute(f"""INSERT INTO movements_new(id,item_id,action,location,note,created_at)
+            c.execute("""INSERT INTO movements_new(id,item_id,action,location,note,created_at)
                 SELECT id,item_id,CASE action WHEN 'ausgebucht' THEN 'werkstatt'
                 WHEN 'werkstatt' THEN 'werkstatt' WHEN 'verfuegbar' THEN 'verfuegbar' ELSE 'eingebucht' END,
-                {location_expr},note,created_at FROM movements""")
+                location,note,created_at FROM movements""")
             c.execute("DROP TABLE movements")
             c.execute("ALTER TABLE movements_new RENAME TO movements")
         c.execute("CREATE INDEX IF NOT EXISTS idx_movements_item ON movements(item_id,created_at DESC)")
         c.commit()
+    finally:
+        c.close()
 
 def login_required(fn):
     @wraps(fn)
@@ -86,6 +90,9 @@ def login_required(fn):
 def geraetewart_required(fn):
     @wraps(fn)
     def wrapped(*a,**kw):
+        if not GERAETE_WART_PASSWORD:
+            if request.path.startswith("/api/"): return jsonify(error="Gerätewart-Passwort ist noch nicht konfiguriert."),503
+            return render_template("geraetewart_login.html",configured=False)
         if not session.get("geraetewart"):
             if request.path.startswith("/api/"): return jsonify(error="Nur Gerätewarte dürfen diese Aktion ausführen."),403
             return redirect(url_for("geraetewart_login"))
@@ -142,19 +149,19 @@ def geraetewart():
     return render_template("geraetewart.html")
 
 @app.get("/api/items")
-@login_required
+@geraetewart_required
 def list_items():
     q=request.args.get("q","").strip()
     status=request.args.get("status","").strip()
-    sql="SELECT i.*,(SELECT COUNT(*) FROM movements m WHERE m.item_id=i.id) movement_count FROM items i WHERE 1=1"
+    sql="SELECT i.* FROM items i WHERE 1=1"
     p=[]
     if q:
-        sql+=" AND (i.name LIKE ? OR i.barcode LIKE ? OR i.description LIKE ?)"
-        p.extend([f"%{q}%"]*3)
+        sql+=" AND (i.barcode LIKE ? OR i.name LIKE ?)"
+        p.extend([f"%{q}%"]*2)
     if status in ("verfuegbar","eingebucht","werkstatt"):
         sql+=" AND i.status=?"
         p.append(status)
-    sql+=" ORDER BY i.name COLLATE NOCASE"
+    sql+=" ORDER BY i.barcode COLLATE NOCASE"
     return jsonify([dict(x) for x in db().execute(sql,p).fetchall()])
 
 @app.get("/api/items/<int:item_id>")
@@ -173,7 +180,6 @@ def find_barcode(barcode):
     return (jsonify(dict(x)),200) if x else (jsonify(found=False,barcode=barcode.strip(),error="Barcode ist noch nicht im Inventar erfasst."),404)
 
 @app.post("/api/items")
-@login_required
 @geraetewart_required
 def create_item():
     d=request.get_json(silent=True) or {}
@@ -187,7 +193,7 @@ def create_item():
         return jsonify(id=cur.lastrowid),201
     except sqlite3.IntegrityError:
         db().rollback()
-        return jsonify(error="Dieser Barcode ist bereits vorhanden."),409
+        return jsonify(error="Diese Kennung ist bereits vorhanden."),409
 
 @app.post("/api/items/<int:item_id>/movement")
 @login_required
@@ -201,7 +207,7 @@ def movement(item_id):
     stamp=now()
     if action=="eingebucht":
         if item["status"]!="verfuegbar":
-            return jsonify(error="Dieses Gerät ist nicht verfügbar und kann nicht eingebucht werden."),409
+            return jsonify(error="Dieses Gerät ist nicht verfügbar. Geräte im Werkstattstatus müssen zuerst vom Gerätewart freigegeben werden."),409
         if location not in LOCATIONS: return jsonify(error="Bitte einen gültigen Standort auswählen."),400
         db().execute("UPDATE items SET status='eingebucht',location=?,updated_at=? WHERE id=?",(location,stamp,item_id))
     elif action=="werkstatt":
@@ -209,16 +215,21 @@ def movement(item_id):
             return jsonify(error="Nur eingebuchte Geräte können in den Werkstattstatus wechseln."),409
         location=item["location"] or ""
         db().execute("UPDATE items SET status='werkstatt',updated_at=? WHERE id=?",(stamp,item_id))
-    elif action=="verfuegbar":
-        if not session.get("geraetewart"):
-            return jsonify(error="Nur Gerätewarte dürfen Geräte wieder verfügbar setzen."),403
-        if item["status"]!="werkstatt":
-            return jsonify(error="Nur Geräte im Werkstattstatus können freigegeben werden."),409
-        location=""
-        db().execute("UPDATE items SET status='verfuegbar',location='',updated_at=? WHERE id=?",(stamp,item_id))
     else:
         return jsonify(error="Ungültiger Statuswechsel."),400
     db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,?,?,?,?)",(item_id,action,location,note,stamp))
+    db().commit()
+    return jsonify(success=True)
+
+@app.post("/api/items/<int:item_id>/release")
+@geraetewart_required
+def release_item(item_id):
+    item=db().execute("SELECT * FROM items WHERE id=?",(item_id,)).fetchone()
+    if not item: return jsonify(error="Gerät nicht gefunden."),404
+    if item["status"]!="werkstatt": return jsonify(error="Nur Geräte im Werkstattstatus können freigegeben werden."),409
+    stamp=now()
+    db().execute("UPDATE items SET status='verfuegbar',location='',updated_at=? WHERE id=?",(stamp,item_id))
+    db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,'verfuegbar','',?,?,?)".replace("VALUES(?,'verfuegbar','',?,?,?)","VALUES(?,'verfuegbar','',?,?)"),(item_id,"Vom Gerätewart freigegeben",stamp))
     db().commit()
     return jsonify(success=True)
 

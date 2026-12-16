@@ -71,7 +71,7 @@ def get_item(item_id):
 @login_required
 def find_barcode(barcode):
     x=db().execute("SELECT * FROM items WHERE barcode=?",(barcode.strip(),)).fetchone()
-    return (jsonify(dict(x)),200) if x else (jsonify(found=False,barcode=barcode.strip()),404)
+    return (jsonify(dict(x)),200) if x else (jsonify(found=False,barcode=barcode.strip(),error="Barcode nicht gefunden."),404)
 LOCATIONS=("HLF-T","HLF-B","TLF16/25","DLK","GWA","Lager")
 @app.post("/api/items")
 @login_required

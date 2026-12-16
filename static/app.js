@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);let scanner=null,running=false,timer;
 const LOCATIONS=["HLF-T","HLF-B","TLF16/25","DLK","GWA","Lager"];
-async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts});const d=await r.json().catch(()=>({}));if(r.status===401){location.href="/login";throw Error("Bitte anmelden.");}if(!r.ok)throw Error(d.error||"Fehler");return d;}
+async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json","X-CSRF-Token":document.querySelector('meta[name="csrf-token"]')?.content||""},...opts});const d=await r.json().catch(()=>({}));if(r.status===401){location.href="/login";throw Error("Bitte anmelden.");}if(!r.ok)throw Error(d.error||"Fehler");return d;}
 function notify(s,bad=false){const e=$("toast");e.textContent=s;e.className="toast show"+(bad?" error-toast":"");clearTimeout(timer);timer=setTimeout(()=>e.className="toast",4000);}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function closePanels(){$("scanner-panel").classList.add("hidden");$("manual-panel").classList.add("hidden");$("detail-panel").classList.add("hidden");}

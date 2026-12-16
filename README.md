@@ -12,12 +12,11 @@ Mobile Inventarverwaltung für Feuerwehren. Artikel werden per Barcode identifiz
 - Optionaler Passwortschutz
 
 ## Docker Compose
-    mkdir -p data
     cp .env.example .env
     # .env bearbeiten: APP_PASSWORD und SECRET_KEY setzen
     docker compose up -d --build
 
-Anschließend unter http://SERVER-IP:8088 erreichbar. Die Datenbank liegt unter ./data/inventory.db.
+Anschließend unter http://SERVER-IP:8088 erreichbar. Die Datenbank liegt persistent im Docker-Volume fw_inventory_data. Das Volume bleibt bei einem Container-Neustart und beim Neuerstellen des Containers erhalten. Vor Updates das Volume sichern.
 
 ## Umgebungsvariablen
 - APP_PASSWORD: gemeinsames Zugangspasswort. Für produktiven Betrieb unbedingt setzen.

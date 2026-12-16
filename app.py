@@ -229,7 +229,7 @@ def release_item(item_id):
     if item["status"]!="werkstatt": return jsonify(error="Nur Geräte im Werkstattstatus können freigegeben werden."),409
     stamp=now()
     db().execute("UPDATE items SET status='verfuegbar',location='',updated_at=? WHERE id=?",(stamp,item_id))
-    db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,'verfuegbar','',?,?,?)".replace("VALUES(?,'verfuegbar','',?,?,?)","VALUES(?,'verfuegbar','',?,?)"),(item_id,"Vom Gerätewart freigegeben",stamp))
+    db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,'verfuegbar','',?,?)",(item_id,"Vom Gerätewart freigegeben",stamp))
     db().commit()
     return jsonify(success=True)
 

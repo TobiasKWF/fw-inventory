@@ -1,17 +1,24 @@
-import os, sqlite3
+import os, sqlite3, hmac, secrets, re
 from datetime import datetime, timezone
 from functools import wraps
 from flask import Flask, g, jsonify, render_template, request, session, redirect, url_for, flash
 
 APP_DIR=os.path.dirname(os.path.abspath(__file__))
 DB_PATH=os.environ.get("DATABASE_PATH",os.path.join(APP_DIR,"data","inventory.db"))
+DB_DIR=os.path.dirname(DB_PATH) or "."
 APP_PASSWORD=os.environ.get("APP_PASSWORD","")
 GERAETE_WART_PASSWORD=os.environ.get("GERAETE_WART_PASSWORD","")
 LOCATIONS=("HLF-T","HLF-B","TLF16/25","DLK","GWA","Lager")
 app=Flask(__name__)
-app.secret_key=os.environ.get("SECRET_KEY","change-this-secret-key")
-app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE","0")=="1")
-os.makedirs(os.path.dirname(DB_PATH),exist_ok=True)
+SECRET_KEY=os.environ.get("SECRET_KEY","")
+if len(SECRET_KEY)<32 or SECRET_KEY.startswith(("change-this","please-change","HIER_")):
+    raise RuntimeError("SECRET_KEY fehlt oder ist unsicher. Bitte einen zufälligen Schlüssel mit mindestens 32 Zeichen setzen.")
+app.secret_key=SECRET_KEY
+app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE","0")=="1",PERMANENT_SESSION_LIFETIME=__import__("datetime").timedelta(hours=8))
+os.makedirs(DB_DIR,exist_ok=True)
+
+def normalize_barcode(value):
+    return re.sub(r"\s+", " ", str(value or "").strip()).upper()
 
 def db():
     if "db" not in g:
@@ -32,6 +39,7 @@ def init_db():
     c=sqlite3.connect(DB_PATH)
     try:
         c.execute("PRAGMA foreign_keys=OFF")
+        c.execute("BEGIN IMMEDIATE")
         c.execute("""CREATE TABLE IF NOT EXISTS items(
             id INTEGER PRIMARY KEY AUTOINCREMENT, barcode TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
@@ -106,8 +114,9 @@ def login():
 
 @app.post("/login")
 def do_login():
-    if APP_PASSWORD and request.form.get("password","")==APP_PASSWORD:
+    if APP_PASSWORD and hmac.compare_digest(request.form.get("password",""),APP_PASSWORD):
         session.clear()
+        session.permanent=True
         session["authenticated"]=True
         return redirect(url_for("index"))
     flash("Passwort ist nicht korrekt.")
@@ -120,8 +129,9 @@ def geraetewart_login():
 
 @app.post("/geraetewart/login")
 def do_geraetewart_login():
-    if GERAETE_WART_PASSWORD and request.form.get("password","")==GERAETE_WART_PASSWORD:
+    if GERAETE_WART_PASSWORD and hmac.compare_digest(request.form.get("password",""),GERAETE_WART_PASSWORD):
         session.clear()
+        session.permanent=True
         session["authenticated"]=True
         session["geraetewart"]=True
         return redirect(url_for("geraetewart"))
@@ -147,6 +157,13 @@ def index():
 @geraetewart_required
 def geraetewart():
     return render_template("geraetewart.html")
+
+@app.get("/sw.js")
+def service_worker():
+    response=app.send_static_file("sw.js")
+    response.headers["Cache-Control"]="no-cache"
+    response.headers["Service-Worker-Allowed"]="/"
+    return response
 
 @app.get("/api/items")
 @geraetewart_required
@@ -188,8 +205,9 @@ def find_barcode(barcode):
 @app.post("/api/items")
 @geraetewart_required
 def create_item():
-    d=request.get_json(silent=True) or {}
-    barcode=str(d.get("barcode","")).strip()
+    d=request.get_json(silent=True)
+    if not isinstance(d,dict): return jsonify(error="Ungültige JSON-Daten."),400
+    barcode=normalize_barcode(d.get("barcode",""))
     if not barcode: return jsonify(error="Barcode ist erforderlich."),400
     stamp=now()
     try:
@@ -204,7 +222,8 @@ def create_item():
 @app.post("/api/items/<int:item_id>/movement")
 @login_required
 def movement(item_id):
-    d=request.get_json(silent=True) or {}
+    d=request.get_json(silent=True)
+    if not isinstance(d,dict): return jsonify(error="Ungültige JSON-Daten."),400
     action=d.get("action")
     note=str(d.get("note","")).strip()
     location=str(d.get("location","")).strip()
@@ -215,12 +234,18 @@ def movement(item_id):
         if item["status"]!="verfuegbar":
             return jsonify(error="Dieses Gerät ist nicht verfügbar. Geräte im Werkstattstatus müssen zuerst vom Gerätewart freigegeben werden."),409
         if location not in LOCATIONS: return jsonify(error="Bitte einen gültigen Standort auswählen."),400
-        db().execute("UPDATE items SET status='eingebucht',location=?,updated_at=? WHERE id=?",(location,stamp,item_id))
+        changed=db().execute("UPDATE items SET status='eingebucht',location=?,updated_at=? WHERE id=? AND status='verfuegbar'",(location,stamp,item_id))
+        if changed.rowcount!=1:
+            db().rollback()
+            return jsonify(error="Der Gerätestatus wurde zwischenzeitlich geändert. Bitte neu laden."),409
     elif action=="werkstatt":
         if item["status"]!="eingebucht":
             return jsonify(error="Nur eingebuchte Geräte können in den Werkstattstatus wechseln."),409
         location=item["location"] or ""
-        db().execute("UPDATE items SET status='werkstatt',updated_at=? WHERE id=?",(stamp,item_id))
+        changed=db().execute("UPDATE items SET status='werkstatt',updated_at=? WHERE id=? AND status='eingebucht'",(stamp,item_id))
+        if changed.rowcount!=1:
+            db().rollback()
+            return jsonify(error="Der Gerätestatus wurde zwischenzeitlich geändert. Bitte neu laden."),409
     else:
         return jsonify(error="Ungültiger Statuswechsel."),400
     db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,?,?,?,?)",(item_id,action,location,note,stamp))
@@ -234,7 +259,10 @@ def release_item(item_id):
     if not item: return jsonify(error="Gerät nicht gefunden."),404
     if item["status"]!="werkstatt": return jsonify(error="Nur Geräte im Werkstattstatus können freigegeben werden."),409
     stamp=now()
-    db().execute("UPDATE items SET status='verfuegbar',location='',updated_at=? WHERE id=?",(stamp,item_id))
+    changed=db().execute("UPDATE items SET status='verfuegbar',location='',updated_at=? WHERE id=? AND status='werkstatt'",(stamp,item_id))
+    if changed.rowcount!=1:
+        db().rollback()
+        return jsonify(error="Der Gerätestatus wurde zwischenzeitlich geändert. Bitte neu laden."),409
     db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,'verfuegbar','',?,?)",(item_id,"Vom Gerätewart freigegeben",stamp))
     db().commit()
     return jsonify(success=True)

@@ -16,7 +16,7 @@ Mobile Inventarverwaltung für Feuerwehren. Jede Inventarposition wird ausschlie
 - Gerätewarte können neue Kennungen als **Verfügbar** anlegen
 - Gerätewarte können Geräte aus **Werkstatt** auf **Verfügbar** zurücksetzen
 - Bewegungs-Historie mit Zeitstempel, Standort und optionaler Notiz
-- SQLite-Datenbank mit persistentem Docker-Volume
+- SQLite-Datenbank persistent unter `/mnt/cache/appdata/fw-inventorydata/`
 
 ## Docker Compose / Unraid
 Die Anwendung verwendet das Docker-Bridge-Netzwerk und ist über Port **7095** erreichbar (Host-Port 7095 → Container-Port 8080).
@@ -39,7 +39,7 @@ Die Anwendung verwendet das Docker-Bridge-Netzwerk und ist über Port **7095** e
 - Gerätebuchung: `http://SERVER-IP:7095`
 - Gerätewart / Inventar: `http://SERVER-IP:7095/geraetewart/login`
 
-Die Datenbank liegt persistent im Docker-Volume `fw_inventory_data`. Die Aktualisierung migriert vorhandene Statuswerte: bisherige **Ausgebucht**-Geräte werden in **Werkstatt** übernommen; bisherige **Eingebucht**-Geräte bleiben eingebucht. Bestehende Geräte und Bewegungen bleiben erhalten. Das Volume wird beim Neuaufbau des Containers nicht gelöscht; vor Updates dennoch sichern.
+Die Datenbank liegt persistent im Host-Verzeichnis `/mnt/cache/appdata/fw-inventorydata/` (im Container unter `/app/data`). Vor dem ersten Start mit dieser Mount-Konfiguration müssen vorhandene Daten aus dem bisherigen Docker-Volume `fw_inventory_data` in dieses Verzeichnis kopiert werden, falls dort bereits Geräte erfasst wurden. Andernfalls startet die Anwendung mit einer neuen, leeren Datenbank. Die Aktualisierung migriert vorhandene Statuswerte: bisherige **Ausgebucht**-Geräte werden in **Werkstatt** übernommen; bisherige **Eingebucht**-Geräte bleiben eingebucht. Bestehende Geräte und Bewegungen bleiben erhalten. Das Volume wird beim Neuaufbau des Containers nicht gelöscht; vor Updates dennoch sichern.
 
 ## Umgebungsvariablen
 - `APP_PASSWORD`: optionales gemeinsames Passwort für die Gerätebuchungsseite.

@@ -20,10 +20,14 @@ def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def init_db():
     with sqlite3.connect(DB_PATH) as c:
         c.executescript("""
-        CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,barcode TEXT NOT NULL UNIQUE,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'eingebucht' CHECK(status IN ('eingebucht','ausgebucht')),updated_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS movements(id INTEGER PRIMARY KEY AUTOINCREMENT,item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,action TEXT NOT NULL CHECK(action IN ('eingebucht','ausgebucht')),note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,barcode TEXT NOT NULL UNIQUE,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'eingebucht' CHECK(status IN ('eingebucht','ausgebucht')),location TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS movements(id INTEGER PRIMARY KEY AUTOINCREMENT,item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,action TEXT NOT NULL CHECK(action IN ('eingebucht','ausgebucht')),location TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_movements_item ON movements(item_id,created_at DESC);
         """)
+        item_cols={r[1] for r in c.execute("PRAGMA table_info(items)")}
+        if "location" not in item_cols: c.execute("ALTER TABLE items ADD COLUMN location TEXT NOT NULL DEFAULT ''")
+        movement_cols={r[1] for r in c.execute("PRAGMA table_info(movements)")}
+        if "location" not in movement_cols: c.execute("ALTER TABLE movements ADD COLUMN location TEXT NOT NULL DEFAULT ''")
 def login_required(fn):
     @wraps(fn)
     def wrapped(*a,**kw):
@@ -61,13 +65,14 @@ def list_items():
 def get_item(item_id):
     x=db().execute("SELECT * FROM items WHERE id=?",(item_id,)).fetchone()
     if not x: return jsonify(error="Artikel nicht gefunden."),404
-    out=dict(x); out["movements"]=[dict(m) for m in db().execute("SELECT action,note,created_at FROM movements WHERE item_id=? ORDER BY id DESC LIMIT 30",(item_id,)).fetchall()]
+    out=dict(x); out["movements"]=[dict(m) for m in db().execute("SELECT action,location,note,created_at FROM movements WHERE item_id=? ORDER BY id DESC LIMIT 30",(item_id,)).fetchall()]
     return jsonify(out)
 @app.get("/api/barcode/<path:barcode>")
 @login_required
 def find_barcode(barcode):
     x=db().execute("SELECT * FROM items WHERE barcode=?",(barcode.strip(),)).fetchone()
     return (jsonify(dict(x)),200) if x else (jsonify(found=False,barcode=barcode.strip()),404)
+LOCATIONS=("HLF-T","HLF-B","TLF16/25","DLK","GWA","Lager")
 @app.post("/api/items")
 @login_required
 def create_item():
@@ -82,11 +87,17 @@ def create_item():
 @app.post("/api/items/<int:item_id>/movement")
 @login_required
 def movement(item_id):
-    d=request.get_json(silent=True) or {}; action=d.get("action"); note=str(d.get("note","")).strip()
+    d=request.get_json(silent=True) or {}; action=d.get("action"); note=str(d.get("note","")).strip(); location=str(d.get("location","")).strip()
     if action not in ("eingebucht","ausgebucht"): return jsonify(error="Ungültiger Buchungsstatus."),400
+    if action=="eingebucht" and location not in LOCATIONS: return jsonify(error="Bitte einen gültigen Standort auswählen."),400
     if not db().execute("SELECT id FROM items WHERE id=?",(item_id,)).fetchone(): return jsonify(error="Artikel nicht gefunden."),404
-    stamp=now(); db().execute("UPDATE items SET status=?,updated_at=? WHERE id=?",(action,stamp,item_id))
-    db().execute("INSERT INTO movements(item_id,action,note,created_at) VALUES(?,?,?,?)",(item_id,action,note,stamp)); db().commit()
+    stamp=now()
+    if action=="eingebucht": db().execute("UPDATE items SET status=?,location=?,updated_at=? WHERE id=?",(action,location,stamp,item_id))
+    else:
+        current=db().execute("SELECT location FROM items WHERE id=?",(item_id,)).fetchone()["location"]
+        location=current or ""
+        db().execute("UPDATE items SET status=?,updated_at=? WHERE id=?",(action,stamp,item_id))
+    db().execute("INSERT INTO movements(item_id,action,location,note,created_at) VALUES(?,?,?,?,?)",(item_id,action,location,note,stamp)); db().commit()
     return jsonify(success=True)
 @app.get("/api/stats")
 @login_required

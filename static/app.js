@@ -4,7 +4,7 @@ async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type"
 function notify(s,bad=false){const e=$("toast");e.textContent=s;e.className="toast show"+(bad?" error-toast":"");clearTimeout(timer);timer=setTimeout(()=>e.className="toast",4000);}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function closePanels(){$("scanner-panel").classList.add("hidden");$("manual-panel").classList.add("hidden");$("detail-panel").classList.add("hidden");}
-async function refresh(){}
+
 async function stopScanner(){if(scanner&&running){try{await scanner.stop();}catch(e){}running=false;}if(scanner){try{await scanner.clear();}catch(e){}scanner=null;}$("reader").innerHTML="";}
 async function openScanner(){closePanels();$("scanner-panel").classList.remove("hidden");if(!window.Html5Qrcode){notify("Scanner-Bibliothek nicht geladen.",true);return;}let handled=false;try{scanner=new Html5Qrcode("reader");await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:150}},async code=>{if(handled)return;handled=true;await stopScanner();await handleBarcode(code);});running=true;}catch(e){notify("Kamera nicht verfügbar. HTTPS verwenden oder Kennung manuell suchen.",true);await stopScanner();}}
 async function handleBarcode(code){const barcode=String(code).trim();if(!barcode)return;try{const x=await api("/api/barcode/"+encodeURIComponent(barcode));closePanels();await showItem(x.id);}catch(e){if(e.message.includes("noch nicht im Inventar erfasst"))notify("Kennung "+barcode+" ist noch nicht angelegt. Bitte den Gerätewart um Aufnahme ins Inventar bitten.",true);else notify(e.message,true);}}
@@ -22,5 +22,5 @@ async function saveMovement(id,action,location){try{await api("/api/items/"+id+"
 $("scan-open").onclick=openScanner;$("scan-close").onclick=async()=>{await stopScanner();$("scanner-panel").classList.add("hidden");};
 $("manual-open").onclick=()=>{closePanels();$("manual-panel").classList.remove("hidden");$("barcode").focus();};$("manual-close").onclick=()=>$("manual-panel").classList.add("hidden");
 $("lookup-form").onsubmit=async e=>{e.preventDefault();await handleBarcode($("barcode").value);};
-window.addEventListener("beforeunload",()=>{if(running)scanner.stop();});refresh();
+window.addEventListener("beforeunload",()=>{if(running)scanner.stop();});
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));

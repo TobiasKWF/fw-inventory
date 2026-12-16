@@ -268,6 +268,7 @@ def create_item():
 @app.post("/api/items/<int:item_id>/movement")
 @login_required
 def movement(item_id):
+    db().execute("BEGIN IMMEDIATE")
     d=request.get_json(silent=True)
     if not isinstance(d,dict): return jsonify(error="Ungültige JSON-Daten."),400
     action=d.get("action")
@@ -301,6 +302,7 @@ def movement(item_id):
 @app.post("/api/items/<int:item_id>/release")
 @geraetewart_required
 def release_item(item_id):
+    db().execute("BEGIN IMMEDIATE")
     item=db().execute("SELECT * FROM items WHERE id=?",(item_id,)).fetchone()
     if not item: return jsonify(error="Gerät nicht gefunden."),404
     if item["status"]!="werkstatt": return jsonify(error="Nur Geräte im Werkstattstatus können freigegeben werden."),409

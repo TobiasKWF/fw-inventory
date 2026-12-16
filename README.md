@@ -1,39 +1,61 @@
 # FW Inventory
 
-Mobile Inventarverwaltung für Feuerwehren. Jede Inventarposition wird ausschließlich über ihre Barcode-Kennung identifiziert (z. B. `WFAB031` oder `CFK 021`) und mit **Eingebucht** oder **Ausgebucht** geführt. Ein separater Artikelname wird nicht erfasst.
+Mobile Inventarverwaltung für Feuerwehren. Jede Inventarposition wird ausschließlich über ihre Barcode-Kennung identifiziert (z. B. `WFAB031` oder `CFK 021`). Ein separater Artikelname wird nicht erfasst.
+
+## Status und Ablauf
+- **Verfügbar:** Gerät ist im Bestand und kann von normalen Nutzern eingebucht werden.
+- **Eingebucht:** Gerät ist einem Standort/Fahrzeug zugeordnet (HLF-T, HLF-B, TLF16/25, DLK, GWA oder Lager).
+- **Werkstatt:** Wird automatisch gesetzt, sobald ein eingebuchtes Gerät ausgebucht wird. Normale Nutzer können es nicht erneut einbuchen.
+- **Werkstatt → Verfügbar:** Ausschließlich Gerätewarte können ein Gerät nach Prüfung wieder freigeben. Erst danach ist eine erneute Einbuchung möglich.
 
 ## Funktionen
 - Barcode-Scan über Smartphone-Kamera (iOS und Android, Browser)
-- Erkennung u. a. von EAN-8/13, Code 128 und QR (html5-qrcode)
-- Unbekannte Kennungen werden beim ersten Scan mit Standortauswahl aufgenommen
-- Manuelle Eingabe von Barcode-Kennungen und Suche
-- Ein- und Ausbuchungen mit Zeitstempel und optionaler Notiz
-- Standortauswahl beim Einbuchen: HLF-T, HLF-B, TLF16/25, DLK, GWA oder Lager
-- Aktueller bzw. letzter bekannter Standort in Inventarliste und Bewegungshistorie
-- Bewegungs-Historie pro Artikel
+- Unterstützung von EAN/Code 128/QR sowie alphanumerischen Kennungen
+- Mobile Gerätebuchungsseite für Ein- und Ausbuchungen
+- Separater, passwortgeschützter Gerätewartbereich für das gesamte Inventar
+- Gerätewarte können neue Kennungen als **Verfügbar** anlegen
+- Gerätewarte können Geräte aus **Werkstatt** auf **Verfügbar** zurücksetzen
+- Bewegungs-Historie mit Zeitstempel, Standort und optionaler Notiz
 - SQLite-Datenbank mit persistentem Docker-Volume
-- Optionaler Passwortschutz
 
-## Docker Compose
-    cp .env.example .env
-    # .env bearbeiten: APP_PASSWORD und SECRET_KEY setzen
-    docker compose up -d --build
+## Docker Compose / Unraid
+Die Anwendung verwendet das Docker-Bridge-Netzwerk und ist über Port **7095** erreichbar (Host-Port 7095 → Container-Port 8080).
 
-Der Container nutzt das Standard-Bridge-Netzwerk von Docker. Anschließend unter http://SERVER-IP:7095 erreichbar (Host-Port 7095 → Container-Port 8080). Die Datenbank liegt persistent im Docker-Volume fw_inventory_data. Das Volume bleibt bei einem Container-Neustart und beim Neuerstellen des Containers erhalten. Vor Updates das Volume sichern.
+1. In der Verzeichnisfreigabe der Compose-Datei die `.env`-Datei anlegen bzw. aktualisieren:
+   ```bash
+   cp .env.example .env
+   ```
+2. In `.env` mindestens ein eigenes Gerätewart-Passwort und einen zufälligen Session-Schlüssel setzen:
+   ```env
+   GERAETE_WART_PASSWORD=HIER_EIN_LANGES_EIGENES_PASSWORT_SETZEN
+   SECRET_KEY=HIER_EINEN_ZUFAELLIGEN_LANGEN_SCHLUESSEL_EINTRAGEN
+   ```
+   Optional schützt `APP_PASSWORD` zusätzlich die normale Gerätebuchungsseite mit einem gemeinsamen Passwort.
+3. Container aktualisieren:
+   ```bash
+   docker compose up -d --build
+   ```
+
+- Gerätebuchung: `http://SERVER-IP:7095`
+- Gerätewart / Inventar: `http://SERVER-IP:7095/geraetewart/login`
+
+Die Datenbank liegt persistent im Docker-Volume `fw_inventory_data`. Die Aktualisierung migriert vorhandene Statuswerte: bisherige **Ausgebucht**-Geräte werden in **Werkstatt** übernommen; bisherige **Eingebucht**-Geräte bleiben eingebucht. Bestehende Geräte und Bewegungen bleiben erhalten. Das Volume wird beim Neuaufbau des Containers nicht gelöscht; vor Updates dennoch sichern.
 
 ## Umgebungsvariablen
-- APP_PASSWORD: gemeinsames Zugangspasswort. Für produktiven Betrieb unbedingt setzen.
-- SECRET_KEY: zufälliger, geheimer Flask-Session-Schlüssel. Unbedingt ändern.
-- DATABASE_PATH: Datenbankpfad; Standard im Container /app/data/inventory.db.
-- COOKIE_SECURE: auf 1 setzen, wenn ausschließlich HTTPS verwendet wird.
+- `APP_PASSWORD`: optionales gemeinsames Passwort für die Gerätebuchungsseite.
+- `GERAETE_WART_PASSWORD`: separates, erforderliches Passwort für den Gerätewartbereich.
+- `SECRET_KEY`: zufälliger, geheimer Flask-Session-Schlüssel; unbedingt ändern.
+- `DATABASE_PATH`: Datenbankpfad; Standard im Container `/app/data/inventory.db`.
+- `COOKIE_SECURE`: auf `1` setzen, wenn ausschließlich HTTPS verwendet wird.
 
-Schlüssel erzeugen: openssl rand -hex 32
+Schlüssel erzeugen: `openssl rand -hex 32`
 
 ## Kamera / HTTPS
 Browser erlauben Kamerazugriff nur in einem sicheren Kontext (HTTPS; localhost ist eine Ausnahme). Für die Nutzung per iPhone oder Android daher über einen HTTPS-Reverse-Proxy bereitstellen. Die Scanner-Bibliothek wird aktuell von unpkg.com geladen; für vollständig offlinefähigen Betrieb kann sie lokal eingebunden werden.
 
 ## Hinweise
-- Ohne APP_PASSWORD ist die Anwendung im vertrauenswürdigen internen Netz ohne Anmeldung erreichbar.
-- Das Passwort ist ein gemeinsames App-Passwort, keine individuelle Benutzerverwaltung.
-- Vor Updates die Datei data/inventory.db sichern.
+- Ohne `APP_PASSWORD` ist die Gerätebuchungsseite im vertrauenswürdigen internen Netz ohne Anmeldung erreichbar.
+- Der Gerätewartbereich bleibt unabhängig davon durch `GERAETE_WART_PASSWORD` geschützt.
+- Das Passwortmodell ist rollenbasiert mit gemeinsamen Passwörtern, keine individuelle Benutzerverwaltung.
+- Vor Updates die Datenbank bzw. das Docker-Volume sichern.
 - Kein revisionssicheres Lager- oder Geräteprüfsystem.

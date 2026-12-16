@@ -169,9 +169,15 @@ def list_items():
 def get_item(item_id):
     x=db().execute("SELECT * FROM items WHERE id=?",(item_id,)).fetchone()
     if not x: return jsonify(error="Gerät nicht gefunden."),404
-    out=dict(x)
-    out["movements"]=[dict(m) for m in db().execute("SELECT action,location,note,created_at FROM movements WHERE item_id=? ORDER BY id DESC LIMIT 30",(item_id,)).fetchall()]
-    return jsonify(out)
+    return jsonify(dict(x))
+
+@app.get("/api/items/<int:item_id>/history")
+@geraetewart_required
+def item_history(item_id):
+    item=db().execute("SELECT id FROM items WHERE id=?",(item_id,)).fetchone()
+    if not item: return jsonify(error="Gerät nicht gefunden."),404
+    rows=db().execute("SELECT action,location,note,created_at FROM movements WHERE item_id=? ORDER BY id DESC LIMIT 50",(item_id,)).fetchall()
+    return jsonify([dict(m) for m in rows])
 
 @app.get("/api/barcode/<path:barcode>")
 @login_required

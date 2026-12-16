@@ -19,7 +19,7 @@ Mobile Inventarverwaltung für Feuerwehren. Jede Inventarposition wird ausschlie
     # .env bearbeiten: APP_PASSWORD und SECRET_KEY setzen
     docker compose up -d --build
 
-Anschließend unter http://SERVER-IP:8088 erreichbar. Die Datenbank liegt persistent im Docker-Volume fw_inventory_data. Das Volume bleibt bei einem Container-Neustart und beim Neuerstellen des Containers erhalten. Vor Updates das Volume sichern.
+Der Container nutzt das Standard-Bridge-Netzwerk von Docker. Anschließend unter http://SERVER-IP:7095 erreichbar (Host-Port 7095 → Container-Port 8080). Die Datenbank liegt persistent im Docker-Volume fw_inventory_data. Das Volume bleibt bei einem Container-Neustart und beim Neuerstellen des Containers erhalten. Vor Updates das Volume sichern.
 
 ## Umgebungsvariablen
 - APP_PASSWORD: gemeinsames Zugangspasswort. Für produktiven Betrieb unbedingt setzen.

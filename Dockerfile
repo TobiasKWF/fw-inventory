@@ -8,4 +8,4 @@ RUN mkdir -p /app/data && useradd --system --uid 10001 appuser && chown -R appus
 USER appuser
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"
-CMD ["gunicorn","--bind","0.0.0.0:8080","--workers","2","--access-logfile","-","app:app"]
+CMD ["gunicorn","--bind","0.0.0.0:8080","--preload","--workers","2","--access-logfile","-","app:app"]

@@ -28,7 +28,7 @@ Die Anwendung verwendet das Docker-Bridge-Netzwerk und ist über Port **7095** e
 2. In `.env` mindestens ein eigenes Gerätewart-Passwort und einen zufälligen Session-Schlüssel setzen:
    ```env
    GERAETE_WART_PASSWORD=HIER_EIN_LANGES_EIGENES_PASSWORT_SETZEN
-   SECRET_KEY=HIER_EINEN_ZUFAELLIGEN_LANGEN_SCHLUESSEL_EINTRAGEN
+   SECRET_KEY=HIER_EINEN_ZUFAELLIGEN_64_STELLIGEN_HEX_SCHLUESSEL_EINTRAGEN
    ```
    Optional schützt `APP_PASSWORD` zusätzlich die normale Gerätebuchungsseite mit einem gemeinsamen Passwort.
 3. Container aktualisieren:
@@ -48,12 +48,12 @@ Die Datenbank liegt persistent im Host-Verzeichnis `/mnt/cache/appdata/fw-invent
 - `DATABASE_PATH`: Datenbankpfad; Standard im Container `/app/data/inventory.db`.
 - `COOKIE_SECURE`: auf `1` setzen, wenn ausschließlich HTTPS verwendet wird.
 
-Schlüssel erzeugen: `openssl rand -hex 32`
+Schlüssel erzeugen: `openssl rand -hex 32` (den vollständigen Ausgabewert in `SECRET_KEY` eintragen). Ohne gültigen Schlüssel mit mindestens 32 Zeichen startet die Anwendung absichtlich nicht. Der Container läuft mit UID/GID `99:100`, passend zum üblichen Unraid-Benutzer `nobody:users`; das Datenverzeichnis muss für diese UID/GID beschreibbar sein. Bei Zugriff ausschließlich über HTTPS `COOKIE_SECURE=1` setzen, bei reinem HTTP im internen Netz `0` belassen.
 
 ## Kamera / HTTPS
 Browser erlauben Kamerazugriff nur in einem sicheren Kontext (HTTPS; localhost ist eine Ausnahme). Für die Nutzung per iPhone oder Android daher über einen HTTPS-Reverse-Proxy bereitstellen. Die Scanner-Bibliothek wird aktuell von unpkg.com geladen; für vollständig offlinefähigen Betrieb kann sie lokal eingebunden werden.
 
-## Hinweise
+Die Service-Worker-Registrierung liegt unter `/sw.js`; Login- und Gerätewart-Seiten sowie API-Antworten werden nicht offline zwischengespeichert.\n\n## Hinweise
 - Ohne `APP_PASSWORD` ist die Gerätebuchungsseite im vertrauenswürdigen internen Netz ohne Anmeldung erreichbar.
 - Der Gerätewartbereich bleibt unabhängig davon durch `GERAETE_WART_PASSWORD` geschützt.
 - Das Passwortmodell ist rollenbasiert mit gemeinsamen Passwörtern, keine individuelle Benutzerverwaltung.

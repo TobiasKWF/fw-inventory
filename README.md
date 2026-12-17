@@ -18,7 +18,43 @@ Mobile Inventarverwaltung für Feuerwehren. Jede Inventarposition wird ausschlie
 - Bewegungs-Historie mit Zeitstempel, Standort und optionaler Notiz
 - SQLite-Datenbank persistent unter `/mnt/cache/appdata/fw-inventorydata/`
 
-## Docker Compose / Unraid
+## Unraid ohne Docker Compose (empfohlen)
+
+Das Docker-Image wird nach jedem Push auf den Branch `main` automatisch gebaut und unter `ghcr.io/tobiaskwf/fw-inventory:latest` veröffentlicht.
+
+In Unraid unter **Docker → Add Container** einen Container mit folgenden Einstellungen anlegen:
+
+| Einstellung | Wert |
+|---|---|
+| Name | `fw-inventory` |
+| Repository | `ghcr.io/tobiaskwf/fw-inventory:latest` |
+| Network Type | `Bridge` |
+| Port | Host `7095` → Container `8080` (TCP) |
+| Appdata-Pfad | Host `/mnt/cache/appdata/fw-inventorydata` → Container `/app/data` |
+| Restart Policy | `Unless stopped` |
+
+Unter **Environment Variables** folgende Variablen hinzufügen:
+
+| Variable | Wert |
+|---|---|
+| `GERAETE_WART_PASSWORD` | Eigenes Gerätewart-Passwort |
+| `SECRET_KEY` | Zufälliger Schlüssel, erzeugt mit `openssl rand -hex 32` |
+| `DATABASE_PATH` | `/app/data/inventory.db` |
+| `COOKIE_SECURE` | `0` bei direktem HTTP, `1` bei ausschließlicher HTTPS-Nutzung |
+| `APP_PASSWORD` | Optionales gemeinsames Passwort für die normale Gerätebuchungsseite |
+
+Der Container läuft mit UID/GID `99:100`, passend zu Unraid. Vor dem ersten Start das Datenverzeichnis anlegen und Berechtigungen setzen:
+
+```bash
+mkdir -p /mnt/cache/appdata/fw-inventorydata
+chown -R nobody:users /mnt/cache/appdata/fw-inventorydata
+```
+
+Danach **Apply** klicken. Die Anwendung ist unter `http://SERVER-IP:7095` erreichbar, der Gerätewartbereich unter `http://SERVER-IP:7095/geraetewart/login`.
+
+**Wichtig:** Das Image wird durch GitHub Actions gebaut. Nach dem ersten erfolgreichen Workflow-Lauf muss das Paket `fw-inventory` in GitHub unter **Packages** gegebenenfalls auf **Public** gestellt werden, damit Unraid es ohne GHCR-Anmeldung herunterladen kann. Für Updates im Unraid-Docker-Tab beim Container **Check for Updates** und anschließend **Update** ausführen. Die Datenbank bleibt im Appdata-Verzeichnis erhalten.
+
+## Docker Compose (Alternative) / Unraid
 Die Anwendung verwendet das Docker-Bridge-Netzwerk und ist über Port **7095** erreichbar (Host-Port 7095 → Container-Port 8080).
 
 1. In der Verzeichnisfreigabe der Compose-Datei die `.env`-Datei anlegen bzw. aktualisieren:
